@@ -212,7 +212,19 @@ jobs:
         cp -a ${TEST_ROOT}/${TEST_NAME}/src/target/kubernetes/${TEST_NAME}/. ${TEST_ROOT}/${TEST_NAME}/deployment/
     - name: 'Install Kustomize'
       run: |
-        curl -H "Accept: application/vnd.github.v3+json" -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash
+        # The runner image ships kustomize; the install script is rate-limited by the GitHub API at times.
+        if command -v kustomize > /dev/null; then
+          kustomize version
+          exit 0
+        fi
+        for attempt in 1 2 3 4 5; do
+          if curl -H "Accept: application/vnd.github.v3+json" -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash; then
+            sudo mv kustomize /usr/local/bin/
+            exit 0
+          fi
+          sleep 60
+        done
+        exit 1
     - name: 'Run Kustomize'
       run: |
           kustomize build ${TEST_ROOT}/${TEST_NAME}/deployment > ${TEST_ROOT}/${TEST_NAME}/final.yaml
